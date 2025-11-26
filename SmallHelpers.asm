@@ -39,25 +39,27 @@ MoveDPointerToSquare PROC uses eax
     ret
 MoveDPointerToSquare ENDP
 
-; Takes esi starting address of chessboard, ah as GAME_STATUS's IS_BLACK_TURN bit
-; and sets dx to king square coords depending on GAME_STATUS
-; dl: column, dh: row
-MoveDXToKing PROC
+; Input: esi (start address of chessboard), ah (GAME_STATUS), bl (piece type)
+; Output: dl (column), dh (row), esi (address of piece)
+MoveDXToPiece PROC uses bx
 
-    mov dl, 0
-    mov dh, 7
+    mov dl, 0       ; column = 0
+    mov dh, 7       ; row = 7
+    and bl, 0Fh     ; isolate piece type
+
     START:
     mov al, [esi]
     and al, 0Fh
-    cmp al, KING
-    je IS_KING
+    
+    cmp al, bl
+    je IS_PIECE
 
     jmp SKIP
 
-    IS_KING:
+    IS_PIECE:
     mov al, [esi]
     and al, IS_BLACK_TURN
-    cmp al, ah
+    test al, ah
     jne SKIP
 
     jmp END_SEARCH
@@ -72,6 +74,15 @@ MoveDXToKing PROC
     jmp START
 
     END_SEARCH:
+    ret
+MoveDXToPiece ENDP
+
+; Input: esi (start address of chessboard), ah (GAME_STATUS)
+; Output: dl (column), dh (row), esi (address of piece)
+MoveDXToKing PROC
+
+    mov bl, KING
+    call MoveDXToPiece
     ret
 MoveDXToKing ENDP
 

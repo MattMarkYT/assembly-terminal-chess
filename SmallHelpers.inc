@@ -10,10 +10,13 @@ MoveDPointerToSquare PROTO
 	-- Takes chess input in dx (dh is row, dl is column), edi starting address of chessboard
 	-- and sets edi to the square
 
+MoveDXToPiece PROC uses bx
+	-- Input: esi (start address of chessboard), ah (GAME_STATUS), bl (piece type)
+	-- Output: dl (column), dh (row), esi (address of piece)
+
 MoveDXToKing PROTO
-	-- Takes esi starting address of chessboard, ah as GAME_STATUS's IS_BLACK_TURN bit
-	-- and sets dx to king square coords depending on GAME_STATUS
-	-- dl: column, dh: row
+	-- Input: esi (start address of chessboard), ah (GAME_STATUS)
+	-- Output: dl (column), dh (row), esi (address of piece)
 
 YesOrNo PROTO
 	-- Takes character in al and checks if it's y or n
@@ -34,6 +37,7 @@ END COMMENT !
 
 MoveSPointerToSquare PROTO
 MoveDPointerToSquare PROTO
+MoveDXToPiece PROTO
 MoveDXToKing PROTO
 YesOrNo PROTO
 NormalizeVectors PROTO
