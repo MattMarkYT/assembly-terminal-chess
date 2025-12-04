@@ -163,6 +163,8 @@ GetCoordsDifference PROC
 
     SKIP_FLIP_Y:
     ror edx, 16         ; swap dx to back to source coords
+    neg al
+    neg ah
     ret
 GetCoordsDifference ENDP
 

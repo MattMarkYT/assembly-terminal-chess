@@ -1,6 +1,7 @@
 include Irvine32.inc
 include Macros.inc
 include Chessboard.inc
+include ChessHistory.inc
 include ChessFeedback.inc
 include SmallHelpers.inc
 include ChessIO.inc
@@ -57,9 +58,9 @@ InitChessboard PROC
 
     ; WHITE
     mov [CHESSBOARD+56], ROOK
-    mov [CHESSBOARD+57], KNIGHT
-    mov [CHESSBOARD+58], BISHOP
-    mov [CHESSBOARD+59], QUEEN
+    ;mov [CHESSBOARD+57], KNIGHT
+    ;mov [CHESSBOARD+58], BISHOP
+    ;mov [CHESSBOARD+59], QUEEN
     mov [CHESSBOARD+60], KING
     mov [CHESSBOARD+61], BISHOP
     mov [CHESSBOARD+62], KNIGHT
@@ -97,8 +98,8 @@ PreMoveValidation PROC uses edx ecx ebx eax
     ror edx, 16
     jne NOT_SAME_SQUARE             ; if source != destination, continue
 
-    mSetFeedback SAME_SQUARE         ; else set feedback and skip to the end
-    jmp SKIP
+        mSetFeedback SAME_SQUARE        ; else set feedback and skip to the end
+        jmp SKIP
 
     NOT_SAME_SQUARE:
     ; Getting the source square
@@ -115,20 +116,21 @@ PreMoveValidation PROC uses edx ecx ebx eax
     cmp al, 0
     jne SQUARE_NOT_EMPTY
 
-    mSetFeedback EMPTY_SQUARE_MOVE
-    jmp SKIP
+        mSetFeedback EMPTY_SQUARE_MOVE
+        jmp SKIP
 
     SQUARE_NOT_EMPTY:
     ; Check if player owns the moving piece
     mov al, [esi]               ; Get square info
-    call GetGameStatusAH        ; Get Game Status
+    call GetGameStatusAH        ; Get Game Status to ah
+
     and al, IS_BLACK            ; Isolate piece's is_black bit
     and ah, IS_BLACK_TURN       ; Isolate game status's is_black_turn bit
     xor al, ah                  ; Check if the color is the same
     jz SOURCE_CORRECT_COLOR     ; If same, continue
 
-    mSetFeedback MISMATCH_OWNER
-    jmp SKIP
+        mSetFeedback MISMATCH_OWNER
+        jmp SKIP
 
     SOURCE_CORRECT_COLOR:
     ; Getting the destination square
@@ -141,22 +143,28 @@ PreMoveValidation PROC uses edx ecx ebx eax
     cmp al, 0
     jne CHECK_COLOR             ; If al != 0 (not empty), check color
 
-    jmp DONT_CHECK_COLOR        ; else don't check color
+    jmp SKIP                    ; else don't check color
 
     CHECK_COLOR:
-    ; Check if captured piece is the player's
+    ; Check if captured piece is the same color
     ; (Note: ah already has game status's color bit from earlier)
     mov al, [edi]                   ; Get destination square info
     and al, IS_BLACK                ; Isolate is_black bit
     xor al, ah                      ; Check if the color is the same
-    jnz DONT_CHECK_COLOR            ; If different, continue
+    jnz SKIP                        ; If different, continue
 
+    ; Else check if castle
+    mov al, [esi]                   ; Get source
+    and al, 0Fh
+    cmp al, KING
+    jne NOT_CASTLE                  ; If not king, set feedback
+    mov al, [edi]                   ; Get destination
+    and al, 0Fh
+    cmp al, ROOK
+    je SKIP                         ; If not rook, set feedback                 
+
+    NOT_CASTLE:
     mSetFeedback MISMATCH_COLOR_CAPT
-    jmp SKIP
-
-    DONT_CHECK_COLOR:
-    ; Now we're going to do pathing validations
-    
 
     SKIP:
     ret
@@ -165,7 +173,8 @@ PreMoveValidation ENDP
 ; Checks if the given coords match a move type (parallel, diagonal, etc),
 ; Then checks if path is valid
 ; Input: edx (Position in this order: y2x2y1x1), esi (source square), edi (destination square)
-; Output: Feedback (0 if valid move, else if invalid), edi (moved to captured piece if en passant)
+; Output:   Feedback (0 if valid move, else if invalid), edi (moved to captured piece if en passant), 
+;           ax (jump direction), cx (abs of jump direction)
 InMoveValidation PROC uses eax ebx ecx edx
     ; Check piece type
     call GetPieceLogic
@@ -285,7 +294,7 @@ InMoveValidation PROC uses eax ebx ecx edx
     jz FORWARD_ONLY_RET         ; If piece next to pawn can't be en passanted, go back and give feedback
 
     mov dl, [edi]               ; Get square info
-    call GetGameStatusDH         ; Get Game Status
+    call GetGameStatusDH        ; Get Game Status
     and dl, IS_BLACK            ; Isolate piece's is_black bit
     and dh, IS_BLACK_TURN       ; Isolate game status's is_black_turn bit
     xor dl, dh                  ; Check if the color is different
@@ -303,9 +312,9 @@ InMoveValidation PROC uses eax ebx ecx edx
     CHECK_DIRECTION:
     mov dh, ah                  ; move change in y into dh
     call GetGameStatusDL
-    xor dh, dl         ; bit is 1 when correct direction
+    xor dh, dl                  ; bit is 0 when correct direction
     test dh, IS_BLACK_TURN
-    jz FORWARD_ONLY_RET         ; If incorrect direction, go back and give feedback
+    jnz FORWARD_ONLY_RET        ; If incorrect direction, go back and give feedback
 
     ; Final check, if move isn't diagonal and there's a piece ahead, don't capture
     cmp cl, 0
@@ -328,21 +337,38 @@ InMoveValidation PROC uses eax ebx ecx edx
 InMoveValidation ENDP
 
 ; Checks the path between source and destination to see if it's valid
+; (For castling, checks if king or rook has moved and if the path between is empty)
 ; Input: esi starting position, edi ending position, ah y jump direction, al x jump direction, 
 ;        cl number of jumps, bh max number of jumps for piece type
-CheckPath PROC uses esi eax cx edx
-    ; Since we did x1-x2 and y1-y2 before, we have to invert the signs
-    ; But since visually rows are in inverse position than they are in the array,
-    ; we don't flip the y jump direction (Look at MoveSPointerToSquare for more info)
-    neg al
+CheckPath PROC uses esi eax bx cx edx
+    ; Since visually rows are in inverse position than they are in the array,
+    ; we flip the y jump direction
+    neg ah
 
     sal ah, 3           ; multiply row by 2^3 = 8
     cmp cl, bh
-    jg MOVE_IS_INVALID  ; If # of jumps is greater than max, give feedback
+    jle LOOP_START      ; If # of jumps <= to max, valid move
+    
+    ; else skip check if castle
+    ; Note: You may be confused why I'm doing it like this.
+    ; If I want to allow custom boards, I want to follow fischer random castle,
+    ; which also can be valid for checking a vanilla castle
+        mov bl, [esi]       ; Get source
+        and bl, 4Fh         ; 4 because that bit is HAS_MOVED bit
+        cmp bl, KING
+        jne NOT_CASTLE      ; If not king or has moved, not castle
 
-    jmp LOOP_START      ; else skip feedback and continue
+        mov bl, [edi]       ; Get destination
+        and bl, 4Fh
+        cmp bl, ROOK
+        jne NOT_CASTLE      ; If not rook or has moved, not castle
 
-    MOVE_IS_INVALID:
+        cmp ah, 0
+        jne NOT_CASTLE      ; If change in y not 0, not castle
+
+    jmp LOOP_START      ; Else verify path from king to rook is empty
+
+    NOT_CASTLE:
     mSetFeedback INVALID_MOVE
     jmp SKIP
 
@@ -361,7 +387,7 @@ CheckPath PROC uses esi eax cx edx
     cmp dl, 0
     jz LOOP_START               ; If square empty, continue loop
 
-    mSetFeedback BLOCKED_PATH    ; else set feedback and go back
+    mSetFeedback BLOCKED_PATH   ; else set feedback and go back
     jmp SKIP
 
     AFTER_LOOP:
@@ -371,9 +397,9 @@ CheckPath PROC uses esi eax cx edx
 
     mov dl, [edi]               ; Else check en passant
     test dl, IS_EN_PASSANTABLE
-    jnz SKIP                    ; If en passantable, skip king check (king will never be en passantable)
+    jnz SKIP                        ; If en passantable, skip king check (king will never be en passantable)
 
-    mSetFeedback ERROR_PATH      ; else set feedback
+    mSetFeedback ERROR_PATH         ; else set feedback
     jmp SKIP
 
     ; Check if king is trying to be captured
@@ -383,7 +409,7 @@ CheckPath PROC uses esi eax cx edx
     cmp al, KING
     jne SKIP                            ; If not trying to capture king, continue
 
-    mSetFeedback ERROR_KING_CAPTURE      ; Else give feedback
+    mSetFeedback ERROR_KING_CAPTURE     ; Else give feedback
 
     SKIP:
     ret
@@ -394,62 +420,58 @@ CheckPath ENDP
 PostMoveValidation PROC uses eax ecx ebx edx
     ; Make a copy of the chessboard
     call CopyChessboard
+
+    call SetCapturedPiece
   
     ; Mark the piece as en passant if it's a pawn and a double square jump
     ; Check if pawn
-    mov al, [esi]           ; Get piece
-    and al, 0Fh             ; Isolate type
-    cmp al, PAWN
-    jne CHECK_MOVE_TYPE     ; If not a pawn, continue to CHECK_MOVE_TYPE
-    mov ebx, esi
-    sub ebx, edi
-    cmp ebx, 16             ; If move is exactly 2 rows (esi-edi == 16), set en passant
-    je SET_EN_PASSANT
-    neg ebx
-    cmp ebx, 16             ; If move is exactly 2 rows (-(esi-edi) == 16), set en passant
-    jne CHECK_MOVE_TYPE
-    
-    SET_EN_PASSANT:
-    mov al, [esi]
-    or al, IS_EN_PASSANTABLE
-    mov BYTE PTR [esi], al
+    mov bl, [esi]           ; Get piece
+    and bl, 0Fh             ; Isolate type
+    cmp bl, PAWN
+    je IS_PAWN              ; If a pawn, go to IS_PAWN
+    cmp bl, KING
+    je IS_KING              ; If a pawn, go to IS_KING
 
-    CHECK_MOVE_TYPE:
-    mov al, [edi]               ; Get destination square    
-    test al, IS_EN_PASSANTABLE
-    jz NORMAL_MOVE              ; If not en passantable, go to NORMAL_MOVE
+    jmp DO_NORMAL_MOVE
 
-    call GetCoordsDifference
-    shl ah, 3                   ; Multiply y * 2^3
-    movsx ecx, ah               ; Expand row
-    movsx ebx, al               ; Expand column
-    neg ebx
+    ; * PAWN MOVE * ;
+    IS_PAWN:
+        cmp cl, 2               ; (abs(y1 - y2) == 2)
+        jne CHECK_EN_PASSANT    ; if not double jump, Check if en_passant
+        
+        ; else set is_en_passantable flag
+        mov al, [esi]
+        or al, IS_EN_PASSANTABLE
+        mov BYTE PTR [esi], al
+        jmp DO_NORMAL_MOVE
 
-    mov al, [esi]               ; Copy source square  
-    mov [esi], BYTE PTR 0       ; Clear out source and destination
-    mov [edi], BYTE PTR 0
-    
-    mov edi, esi
-    add edi, ecx                ; Move destination pointer forward one row
-    add edi, ebx                ; Move destination pointer horizontally by one column
-    mov BYTE PTR [edi], al
-    jmp START_KING_SEARCH
+        CHECK_EN_PASSANT:
+            mov bl, [edi]               ; Get destination square
+            test bl, IS_EN_PASSANTABLE
+            jz DO_NORMAL_MOVE           ; If not en passantable, do normal move
 
-    NORMAL_MOVE:
-    mov al, [esi]
-    mov BYTE PTR [edi], al      ; Overwrite destination with moving piece
-    mov BYTE PTR [esi], 0       ; Cover up tracks
+            call EnPassantMove
+        jmp START_KING_CHECK            ; Check if king left in check
 
-    START_KING_SEARCH:
+    ; * CASTLE MOVE * ;
+    IS_KING:
+    call CastleMove
+    jmp SKIP            ; Castle move already checks if king is left in check
+
+    ; * NORMAL MOVE * ;
+    DO_NORMAL_MOVE:
+    call NormalMove
+
+    START_KING_CHECK:
     ; Set up call
     call GetChessboardEsi       ; Start of chessboard
     call GetGameStatusAH        ; Get game status
     
     call MoveDXToKing
     
-    mov al, [edi]               ; Save destination piece (fixes en passant issue)
+    mov al, [edi]               ; Save moved piece (fixes en passant issue)
     call CheckForSquareAttacker
-    mov [edi], al               ; Restore destination piece
+    mov [edi], al               ; Restore moved piece
     call GetFeedback
     cmp al, 0
     je SKIP                     ; If no attacker, continue
@@ -461,6 +483,127 @@ PostMoveValidation PROC uses eax ecx ebx edx
     SKIP:
     ret
 PostMoveValidation ENDP
+
+; Input: esi (moving piece), edi (captured piece)
+NormalMove PROC
+    mov al, [esi]
+    mov BYTE PTR [edi], al      ; Overwrite destination with moving piece
+    mov BYTE PTR [esi], 0       ; Cover up tracks
+
+    ret
+NormalMove ENDP
+
+; Input: ah (change in y), al (change in x)
+EnPassantMove PROC
+
+    call SetCaptureEnPassant
+
+    shl ah, 3                   ; change in y * 2^3
+    add al, ah                  ; change in y * 2^3 + change in x
+    movsx eax, al
+
+    mov bl, [esi]               ; Copy source square  
+    mov [esi], BYTE PTR 0       ; Clear out source
+    mov [edi], BYTE PTR 0       ; Clear out captured piece
+    mov [esi+eax], bl           ; Move piece to destination
+
+    ret
+EnPassantMove ENDP
+
+; Input: dx starting position, ah y jump direction, al x jump direction, cl number of jumps
+; Output: FEEDBACK (1 if has defender, 0 if not defended)
+
+; Input: dx (starting position), al (x jump direction) 
+CastleMove PROC uses ax bx cx dx esi
+    call GetCoordsDifference
+    call NormalizeVectors
+
+    ; We have to check the path to see if king would be attacked
+    ; First, we'll check the path from king position to castle position
+    mov cl, dl              ; cl = x1 (king)
+
+    cmp al, 0
+    jl IS_NEGATIVE          ; If x jump direction is negative
+
+    mov bl, POS_CASTLE
+    sub cl, bl              ; x1 -= 6 (king position when castling towards positive x)
+    jl UNOVERFLOW           ; x1 < 0
+    neg al                  ; If (x1-x2) doesn't overflow, that means we need to switch jump direction
+    jmp SKIP_UNOVERFLOW
+
+    IS_NEGATIVE:
+    mov bl, NEG_CASTLE
+    sub cl, bl              ; x1 -= 2 (king position when castling towards negative x)
+    jl UNOVERFLOW
+    jmp SKIP_UNOVERFLOW
+
+    UNOVERFLOW:
+    neg al
+    neg cl                  ; abs(x1)
+
+    SKIP_UNOVERFLOW:
+    inc cl                  ; cl = abs(x1-x2) + 1 
+    ; (extra jump because CheckPathForAttackers doesn't include the final square)
+    ; This checks if an square in path is attacked
+    call CheckPathForAttackers
+    mov bh, al
+    call GetFeedback
+    cmp al, 0
+    mov al, bh
+    je KING_NOT_ATTACKED    ; if king's path not attacked (feedback == 0), continue
+
+    mSetFeedback KING_CANT_CASTLE
+    jmp SKIP
+
+    KING_NOT_ATTACKED:
+    ; Check if the path is blocked
+    mov bh, 8
+    call CheckPath
+    mov bh, al
+    call GetFeedback
+    cmp al, BLOCKED_PATH
+    mov al, bh
+    jne KING_CAN_MOVE                   ; If the path isn't blocked, continue
+
+    mSetFeedback CASTLE_PATH_BLOCKED    ; Else feedback
+    jmp SKIP
+
+    KING_CAN_MOVE:
+    mSetFeedback 0
+    ; Starting moving pieces
+    push edi                ; Save Rook address
+    mov dl, bl
+    call GetChessboardEdi
+    call MoveDPointerToSquare
+
+    mov dl, [esi]
+    or dl, HAS_MOVED
+    mov [edi], dl
+    mov [esi], BYTE PTR 0
+
+
+    movsx ebx, al
+    sub edi, ebx
+    mov dl, [edi]
+
+    test dl, 0
+    je ROOK_CAN_MOVE
+
+    mSetFeedback CASTLE_PATH_BLOCKED
+    jmp SKIP
+
+    ROOK_CAN_MOVE:
+    pop esi                 ; Load Rook address
+    mov dl, [esi]
+    or dl, HAS_MOVED
+    mov [edi], dl
+    mov [esi], BYTE PTR 0
+
+    add edi, ebx            ; Put edi back on king (For piece highlighting)
+
+    SKIP:
+    ret
+CastleMove ENDP
 
 ;------------;
 ; 3) Helpers ;
@@ -749,7 +892,7 @@ CheckForSquareDefender ENDP
 ; Assumes path is valid. Checks if attack path has any defending pieces
 ; Input: dx starting position, ah y jump direction, al x jump direction, cl number of jumps
 ; Output: FEEDBACK (1 if has defender, 0 if not defended)
-CheckPathForDefenders PROC uses esi
+CheckPathForDefenders PROC uses esi ecx edx
     SEARCH_START:
     call CheckForSquareDefender
     push ax
@@ -767,6 +910,19 @@ CheckPathForDefenders PROC uses esi
     SKIP:
     ret
 CheckPathForDefenders ENDP
+
+CheckPathForAttackers PROC uses ax
+; Temporarily switch turn to the opposite player (We want to move the opposing player's pieces)
+    call GetGameStatusAL
+    xor al, IS_BLACK_TURN
+    call SetGameStatus
+    call CheckPathForDefenders
+    call GetGameStatusAL
+    xor al, IS_BLACK_TURN
+    call SetGameStatus
+    ret
+CheckPathForAttackers ENDP
+
 ; Checks if given square is being attacked by other player
 ; Input: dx (Square coords), edi (Coords of piece that has just moved)
 ; Output: FEEDBACK is either 1 (true) or 0 (false)

@@ -2,7 +2,6 @@ include Irvine32.inc
 include Macros.inc
 include ChessIO.inc
 include ChessFeedback.inc
-include ChessHistory.inc
 
 INPUT_SIZE EQU 5
 
@@ -80,10 +79,6 @@ INPUT_SIZE EQU 5
     ; Simply prints a label saying whose turn it is
     ; Input: al (GAME_STATUS)
     PrintWhoseTurn PROC
-        ;mWrite "Current History Length: "
-        ;call GetChessHistoryLength
-        ;call WriteDec
-        ;call Crlf
 
         test al, IS_BLACK_TURN
         jnz BLACK_TURN

@@ -14,6 +14,8 @@ include ChessFeedback.inc
 	ERROR_PATH_STR			BYTE "A bug occurred when checking the path between pieces",13,10,0
 	ERROR_KING_CAPTURE_STR	BYTE "You should never be able to capture the king. That's a bug",13,10,0
     SAME_SQUARE_STR         BYTE "Starting square and ending square can't be the same!",13,10,0
+    KING_CANT_CASTLE_STR    BYTE "The king's path is attacked!",13,10,0
+    CASTLE_PATH_BLOCKED_STR BYTE "There's a piece blocking the castle!",13,10,0
 
 .code
 
@@ -72,6 +74,12 @@ PrintFeedback PROC
 
     cmp al, SAME_SQUARE
     je SAME_SQUARE_F
+
+    cmp al, KING_CANT_CASTLE
+    je KING_CANT_CASTLE_F
+
+    cmp al, CASTLE_PATH_BLOCKED
+    je CASTLE_PATH_BLOCKED_F
     
     jmp SKIP_PRINT              ; If no feedback was found, skip to the end
 
@@ -114,8 +122,15 @@ PrintFeedback PROC
 
     SAME_SQUARE_F:
         mov edx, OFFSET SAME_SQUARE_STR
+        jmp END_OF_FEEDBACK
 
+    KING_CANT_CASTLE_F:
+        mov edx, OFFSET KING_CANT_CASTLE_STR
+        jmp END_OF_FEEDBACK
 
+    CASTLE_PATH_BLOCKED_F:
+        mov edx, OFFSET CASTLE_PATH_BLOCKED_STR
+        
     END_OF_FEEDBACK:
     call WriteString                ; Print out feedback in edx
 

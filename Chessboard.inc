@@ -145,6 +145,7 @@ IS_BLACK            EQU 10000000b   ; WHITE 0 / BLACK 1
 HAS_MOVED           EQU 01000000b   ; The piece has moved
 WAS_EN_PASSANTED    EQU 00100000b   ; This is used in ChessHistory.asm to save if move was en passant
 IS_EN_PASSANTABLE   EQU 00010000b   ; The piece is en passantable
+
 NO_EN_PASSANT       EQU 11101111b   ; Clear en passant mask
 
 ; Movement Abilities
@@ -160,3 +161,7 @@ BLACK_KNIGHT    EQU 83h
 BLACK_BISHOP    EQU 84h
 BLACK_ROOK      EQU 85h
 BLACK_PAWN      EQU 86h
+
+; CASTLE POSITIONS
+POS_CASTLE      EQU 6
+NEG_CASTLE      EQU 2

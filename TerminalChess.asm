@@ -77,6 +77,11 @@ chess PROC
         
         call PrintWhoseTurn     ; Print the "Enter your move" label
         call PrintFeedback      ; Print feedback if any
+
+        ;mWrite "Current History Length: "
+        ;call GetChessHistoryLength
+        ;call WriteDec
+        ;call Crlf
     
     GetInput:
         mov al, [edi]           ; Save last moved piece (This is the last light blue piece)
@@ -109,13 +114,17 @@ chess PROC
         ; Pre-move Validation
         call PreMoveValidation      ; Lots of small checks for pre move validation
         call GetFeedback
+        push ax
         cmp al, 0
+        pop ax
         jne StartTurnError          ; If FEEDBACK != 0, restart turn
 
         ; In-move Validation
         call InMoveValidation       ; Check if pathing is valid
         call GetFeedback
+        push ax
         cmp al, 0
+        pop ax
         jne StartTurnError          ; If FEEDBACK != 0, restart turn
 
         call SetCapturedPiece       ; Set ChessHistory captured move
@@ -123,8 +132,10 @@ chess PROC
 
         ; Post-move Validation
         call PostMoveValidation     ; On a copy, do the move and test if king is in check
-        call GetFeedback                 ; move FEEDBACK Byte into al
+        call GetFeedback            ; move FEEDBACK Byte into al
+        push ax
         cmp al, 0
+        pop ax
         jne StartTurnError          ; If FEEDBACK != 0, restart turn
 
     mov al, [edi]
@@ -189,6 +200,7 @@ chess PROC
     jmp UNKNOWN_ERROR
 
     IS_CHECKMATE:
+        call GetGameStatusAL
         call PrintWinner
     ret
 
