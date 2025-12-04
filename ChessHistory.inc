@@ -8,6 +8,9 @@ SetCapturedPiece PROTO
 	-- Sets current ChessMove captured piece
 	-- Input: edi (captured piece)
 
+SetCaptureEnPassant PROTO
+	-- Sets current ChessMove captured piece's en passanted flag (used when rewinding)
+
 SetMovedPieceBefore PROTO
 	-- Sets current ChessMove captured piece
 	-- Input: esi (moving piece)
@@ -34,6 +37,7 @@ END COMMENT !
 
 SetMoveCoords PROTO
 SetCapturedPiece PROTO
+SetCaptureEnPassant PROTO
 SetMovedPieceBefore PROTO
 SetMovedPieceAfter PROTO
 IncrementChessHistory PROTO

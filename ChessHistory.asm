@@ -1,19 +1,18 @@
 INCLUDE Irvine32.inc
 INCLUDE ChessHistory.inc
-
-
+INCLUDE Chessboard.inc
 
 .data
 
 	ChessMove struct
 		moveCoords 			DWORD 0		; y2-x2-y1-x1
-		capturedPiece 		BYTE 0		; Captured piece, if applicable
 		movedPieceBefore 	BYTE 0		; Moved piece before move
 		movedPieceAfter		BYTE 0		; Moved piece after move
-		endingMove			BYTE 0		; This value decides whether history should end here
+		specialData 		BYTE 0		; Captured piece, Castled Rook original position, or 0
+		gameStatus			BYTE 0		; A backup of gameStatus, also used to determine end type
 	ChessMove ENDS
-	moveHistory ChessMove 2048 DUP (<?,?,?,?>) 	; Save up to 2048 moves
-	moveHistoryLen DWORD 0						; The length of the array
+	moveHistory ChessMove 2048 DUP (<?,?,?,?,0>) 	; Save up to 2048 moves
+	moveHistoryLen DWORD 0							; The length of the array
 
 .code
 
@@ -33,10 +32,21 @@ SetCapturedPiece PROC uses eax bx
 	
 	mov eax, moveHistoryLen			; Get length
 	mov bl, [edi]					; Get captured piece
-	mov [moveHistory + eax].capturedPiece, bl
+	mov [moveHistory + eax].specialData, bl
 
 	ret
 SetCapturedPiece ENDP
+
+; Sets current ChessMove captured piece's en passanted flag (used when rewinding)
+SetCaptureEnPassant PROC uses eax
+	
+	mov eax, moveHistoryLen						; Get length
+	mov bl, [moveHistory + eax].specialData	; Get captured piece
+	or bl, WAS_EN_PASSANTED						; Set WAS_EN_PASSANTED flag
+	mov [moveHistory + eax].specialData, bl
+
+	ret
+SetCaptureEnPassant ENDP
 
 ; Sets current ChessMove captured piece
 ; Input: esi (moving piece)
@@ -59,6 +69,14 @@ SetMovedPieceAfter PROC uses eax bx
 
 	ret
 SetMovedPieceAfter ENDP
+
+SetEndingMove PROC
+
+	mov eax, moveHistoryLen
+	mov [moveHistory + eax].movedPieceAfter, bl
+
+	ret
+SetEndingMove ENDP
 
 ; Increments length to point to the next ChessMove
 IncrementChessHistory PROC uses eax
