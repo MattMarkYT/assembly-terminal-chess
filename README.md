@@ -3,12 +3,19 @@ Chess written in x86 MASM Assembly
 
 As of October 23, 2025, it is fully playable from start to checkmate
 
+Implemented:
+- Anything that isn't listed in "To Do" is implemented including:
+  - Castling
+  - En Passant
+  - Pawn Promotion
+  - Checkmate
+  - A few automatic Stalemate conditions
+
 To Do:
-- Stalemate conditions (insufficient material, etc)
-- Castling
+- Some Stalemate conditions (insufficient material, 50 move rule)
 - Refactoring for readability
 
-Optionally:
+Optionally To Do:
 - Save games for later
 - Add custom boards read in from text files
 - Add piece movement customization
