@@ -12,7 +12,7 @@ Implemented:
   - A few automatic Stalemate conditions
 
 To Do:
-- Some Stalemate conditions (insufficient material, 50 move rule)
+- Some Stalemate conditions (insufficient material, mutual agreement)
 - Refactoring for readability
 
 Optionally To Do:
