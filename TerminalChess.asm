@@ -16,8 +16,6 @@ include ChessIO.inc
     exit_str BYTE "exit",0
     chess_title BYTE "Terminal Chess",0
 
-    FIFTY_MOVE_RULE BYTE 0
-
 .code
 
 main PROC
@@ -59,7 +57,6 @@ chess PROC
         add edi, 64             ; Just so we don't get segmentation fault on first move (due to PrintChessboard)
     ; Reset data
     call SetGameStatus
-    mov [FIFTY_MOVE_RULE], 0
     call ResetChessHistory
 
     jmp StartTurn
@@ -155,10 +152,6 @@ chess PROC
     call SetGameStatus
 
     ; Increment 50 move rule
-    mov al, FIFTY_MOVE_RULE
-    inc al
-    mov FIFTY_MOVE_RULE, al
-
     add esp, 6                  ; We clear last moved piece from stack since current move is valid
 
     mov al, [edi]
@@ -282,9 +275,13 @@ StalemateCondition PROC uses edi
 
     ; 1) Check Chess History for Threefold Repetition
     call CheckThreefoldRepetition
-    jz IS_STALEMATE                    ; If zero flag set, is stalemate
+    jz IS_STALEMATE                 ; If zero flag set, is stalemate
 
-    ; 2) Search through array, simulate all moves for pieces current player owns
+    ; 2) Check 50 move rule
+    call CheckFiftyMoveRule
+    jz IS_STALEMATE                 ; If zero flag set, is stalemate
+
+    ; 3) Search through array, simulate all moves for pieces current player owns
     SEARCH_FOR_P:
         mov al, [esi]               ; Get square info
         cmp al, 0
@@ -297,7 +294,7 @@ StalemateCondition PROC uses edi
         call CanPieceMove
         call GetFeedback
         cmp al, 0
-        je FIFTY_RULE               ; If valid move, check more conditions
+        je CHECK_INSUF_MATERIAL     ; If valid move, check more conditions
 
         SKIP_PIECE:
         inc esi
@@ -309,13 +306,8 @@ StalemateCondition PROC uses edi
         jns SEARCH_FOR_P            ; If row >= 0, go back
 
     jmp IS_STALEMATE            ; If found no valid moves, is stalemate
-    
-    ; 3) 50 move rule (UNFINISHED)
-    FIFTY_RULE:
-        ;mov al, FIFTY_MOVE_RULE
-        ;cmp FIFTY_MOVE_RULE, 99
-        ;jg IS_STALEMATE
 
+    CHECK_INSUF_MATERIAL:
     ; 4) insufficient material (UNIMPLEMENTED)
 
     jmp SKIP

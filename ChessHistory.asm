@@ -11,8 +11,10 @@ INCLUDE Chessboard.inc
 		specialData 		BYTE 0		; Captured piece, Castled Rook original position, or 0
 		gameStatus			BYTE 0		; A backup of gameStatus, also used to determine end type
 	ChessMove ENDS
-	moveHistory ChessMove 2048 DUP (<?,?,?,?,0>) 	; Save up to 2048 moves
-	moveHistoryLen DWORD 0							; The length of the array
+
+	moveHistory 	ChessMove 2048 DUP (<?,?,?,0,0>) 	; Save up to 2048 moves
+	moveHistoryLen 	DWORD 0								; The length of the array
+	FiftyMoveRule 	BYTE 0								; Keeps track of 50 move rule
 
 .code
 
@@ -41,7 +43,7 @@ SetCapturedPiece ENDP
 SetCaptureEnPassant PROC uses eax
 	
 	mov eax, moveHistoryLen						; Get length
-	mov bl, [moveHistory + eax].specialData	; Get captured piece
+	mov bl, [moveHistory + eax].specialData		; Get captured piece
 	or bl, WAS_EN_PASSANTED						; Set WAS_EN_PASSANTED flag
 	mov [moveHistory + eax].specialData, bl
 
@@ -53,7 +55,7 @@ SetCaptureEnPassant ENDP
 SetMovedPieceBefore PROC uses eax bx
 
 	mov eax, moveHistoryLen			; Get length
-	mov bl, [edi]					; Get moved piece
+	mov bl, [esi]					; Get moved piece
 	mov [moveHistory + eax].movedPieceBefore, bl
 
 	ret
@@ -79,8 +81,36 @@ SetEndingMove PROC
 SetEndingMove ENDP
 
 ; Increments length to point to the next ChessMove
-IncrementChessHistory PROC uses eax
+IncrementChessHistory PROC uses eax bx
 
+	; First we'll do 50 move rule logic
+	mov eax, moveHistoryLen							; Get length
+	mov bl, [moveHistory + eax].movedPieceBefore	; Get moved piece
+	mov bh, [moveHistory + eax].specialData			; Get moved piece
+
+	; 1. If pawn moves
+		and bl, 0Fh			; Isolate piece type
+		cmp bl, PAWN
+		je RESET_FIFTY_MOVE	; If piece is pawn, reset counter
+
+	; 2. If capture
+		cmp bh, 0
+		je DONT_RESET_FIFTY_MOVE	; If no special data, not a capture
+
+		cmp bh, CASTLE
+		je DONT_RESET_FIFTY_MOVE	; If castle, not a capture
+
+	RESET_FIFTY_MOVE:
+	mov FiftyMoveRule, 0
+	jmp INCREMENT_LENGTH
+
+	DONT_RESET_FIFTY_MOVE:
+	mov al, FiftyMoveRule
+	inc al
+	mov FiftyMoveRule, al
+
+	INCREMENT_LENGTH:
+	; Then increment length
 	mov eax, moveHistoryLen			; Get length
 	add eax, SIZEOF ChessMove		; increment length by struct size
 	mov	moveHistoryLen, eax
@@ -92,6 +122,7 @@ IncrementChessHistory ENDP
 ResetChessHistory PROC
 
 	mov	moveHistoryLen, 0
+	mov FiftyMoveRule, 0
 	ret
 ResetChessHistory ENDP
 
@@ -144,5 +175,20 @@ CheckThreefoldRepetition PROC uses eax ebx cx esi edi
 	SKIP:
 	ret
 CheckThreefoldRepetition ENDP
+
+; Checks if the fifty move rule is hit
+; Output: Zero flag (1 if true, 0 if false)
+CheckFiftyMoveRule PROC uses ax
+
+	mov al, FiftyMoveRule
+	cmp al, 100
+	jge IS_FIFTY_MOVE			; if (FiftyMoveRule >= 100), true
+	jmp IS_NOT_FIFTY_MOVE		; else false
+
+	IS_FIFTY_MOVE:
+	test al, 0
+	IS_NOT_FIFTY_MOVE:
+	ret
+CheckFiftyMoveRule ENDP
 
 END

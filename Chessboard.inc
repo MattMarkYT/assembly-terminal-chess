@@ -139,6 +139,7 @@ KNIGHT  EQU 03h
 BISHOP  EQU 04h
 ROOK    EQU 05h
 PAWN    EQU 06h
+CASTLE  EQU 0FFh    ; Not a piece, but is used in ChessHistory to check for a castle
 
 ; Piece Data
 IS_BLACK            EQU 10000000b   ; WHITE 0 / BLACK 1

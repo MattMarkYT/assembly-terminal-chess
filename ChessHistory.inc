@@ -33,6 +33,10 @@ CheckThreefoldRepetition PROTO
 	-- Checks history to see if threefold repetition happened
 	-- Output: Zero flag (1 if true, 0 if false)
 
+CheckFiftyMoveRule PROTO
+	-- Checks if the fifty move rule is hit
+	-- Output: Zero flag (1 if true, 0 if false)
+
 END COMMENT !
 
 SetMoveCoords PROTO
@@ -44,3 +48,4 @@ IncrementChessHistory PROTO
 ResetChessHistory PROTO
 GetChessHistoryLength PROTO
 CheckThreefoldRepetition PROTO
+CheckFiftyMoveRule PROTO
