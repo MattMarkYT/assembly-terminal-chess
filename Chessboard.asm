@@ -75,9 +75,6 @@ InitChessboard PROC
     dec cl
     jnz PlaceWhitePawns
 
-    ; mov [CHESSBOARD+53], 0
-    ; mov [CHESSBOARD+39], BLACK_QUEEN
-
     ret
 InitChessboard ENDP
 
@@ -173,8 +170,7 @@ PreMoveValidation ENDP
 ; Checks if the given coords match a move type (parallel, diagonal, etc),
 ; Then checks if path is valid
 ; Input: edx (Position in this order: y2x2y1x1), esi (source square), edi (destination square)
-; Output:   Feedback (0 if valid move, else if invalid), edi (moved to captured piece if en passant), 
-;           ax (jump direction), cx (abs of jump direction)
+; Output:   Feedback (0 if valid move, else if invalid), edi (moved to captured piece if en passant)
 InMoveValidation PROC uses eax ebx ecx edx
     ; Check piece type
     call GetPieceLogic
@@ -455,8 +451,15 @@ PostMoveValidation PROC uses eax ecx ebx edx
 
     ; * CASTLE MOVE * ;
     IS_KING:
-    call CastleMove
-    jmp SKIP            ; Castle move already checks if king is left in check
+        ; Check if castling with rook
+        mov bl, [esi]
+        and bl, 80h
+        or bl, ROOK
+        cmp bl, [edi]
+        jne DO_NORMAL_MOVE
+
+        call CastleMove
+        jmp SKIP            ; Castle move already checks if king is left in check
 
     ; * NORMAL MOVE * ;
     DO_NORMAL_MOVE:
@@ -577,7 +580,6 @@ CastleMove PROC uses ax bx cx dx esi
     call MoveDPointerToSquare
 
     mov dl, [esi]
-    or dl, HAS_MOVED
     mov [edi], dl
     mov [esi], BYTE PTR 0
 
@@ -595,7 +597,6 @@ CastleMove PROC uses ax bx cx dx esi
     ROOK_CAN_MOVE:
     pop esi                 ; Load Rook address
     mov dl, [esi]
-    or dl, HAS_MOVED
     mov [edi], dl
     mov [esi], BYTE PTR 0
 
@@ -738,6 +739,8 @@ CheckInsufficientMaterial PROC uses ax bx cx dx esi
 
     call GetChessboardEsi   ; Set esi to beginning of board
     mov cl, 64              ; 64 squares on the board
+    mov dx, 0
+    mov bx, 0
     
     ; *** COUNT THE BOARD *** ;
     START_CHECK:
@@ -758,13 +761,22 @@ CheckInsufficientMaterial PROC uses ax bx cx dx esi
         jne NOT_WHITE_BISHOP    ; If not a bishop, check other types
 
             or bh, HAS_A_BISHOP
-            test cl, 1
-            jnz IS_ODD          ; If first bit is set, counter is odd
+            test cl, 1000b
+            jnz ODD_ROW
+                test cl, 1
+                je IS_BLACK_BISHOP
+                jmp IS_WHITE_BISHOP
 
+                ODD_ROW:
+                test cl, 1
+                je IS_WHITE_BISHOP
+                jmp IS_BLACK_BISHOP
+
+            IS_WHITE_BISHOP:
             or bh, HAS_A_BISHOP_WHITE   ; Bishop is on a white square
             jmp SKIP_PIECE
 
-            IS_ODD:
+            IS_BLACK_BISHOP:
             or bh, HAS_A_BISHOP_BLACK   ; Bishop is on a black square
             jmp SKIP_PIECE
 
@@ -1016,7 +1028,7 @@ SimulateMoves PROC uses esi eax ebx ecx edx
 SimulateMoves ENDP
 
 ; Checks if given square is being defended by current player
-; Input: dx (Square coords), bx (square to skip)
+; Input: dx (Square coords)
 ; Output: FEEDBACK (1 if has defender, 0 if not defended)
 CheckForSquareDefender PROC uses edx eax bx edi
     ror edx, 16
@@ -1025,18 +1037,24 @@ CheckForSquareDefender PROC uses edx eax bx edi
     mov dh, 7
     
     CHECK_FOR_DEFENEDER:
-    cmp dx, bx
-    je NOT_DEFENDER
-
     mSetFeedback 0
     call PreMoveValidation
     call GetFeedback
     cmp al, 0
     jne NOT_DEFENDER
 
+    mov al, [esi]
+    and al, 0Fh
+    cmp al, KING
+    jne CONTINUE
+    mov al, [edi]
+    cmp al, 0
+    je NOT_DEFENDER
+
+    CONTINUE:
     call InMoveValidation
     call GetFeedback
-    cmp al, ERROR_KING_CAPTURE
+    cmp al, ERROR_KING_CAPTURE  ; This is for ATTACKERS
     je IS_DEFENDER
     cmp al, 0
     je IS_DEFENDER

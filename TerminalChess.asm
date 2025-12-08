@@ -298,24 +298,24 @@ CheckmateCondition ENDP
 ; Checks if game is in Stalemate
 ; Output: Feedback (0 if not stalemate, else is stalemate)
 StalemateCondition PROC uses edi
-    mSetFeedback THREEFOLD
     ; 1) Check Chess History for Threefold Repetition
     call CheckThreefoldRepetition
+    mSetFeedback THREEFOLD
     jz IS_STALEMATE                 ; If zero flag set, is stalemate
 
-    mSetFeedback FIFTY_MOVE
     ; 2) Check 50 move rule
     call CheckFiftyMoveRule
+    mSetFeedback FIFTY_MOVE
     jz IS_STALEMATE                 ; If zero flag set, is stalemate
 
-    mSetFeedback INSUF_MAT
     ; 3) insufficient material
     call CheckInsufficientMaterial
+    mSetFeedback INSUF_MAT
     jz IS_STALEMATE                 ; If zero flag set, is stalemate
 
-    mSetFeedback NO_MOVES
     ; 4) Search through array, simulate all moves for pieces current player owns
     call HasValidMoves
+    mSetFeedback NO_MOVES
     jnz IS_STALEMATE
     
     mSetFeedback 0
@@ -323,7 +323,6 @@ StalemateCondition PROC uses edi
     jmp SKIP
 
     IS_STALEMATE:
-        mSetFeedback 1
         mov al, GAMEOVER
         or al, STALEMATE
         call OrGameStatus
