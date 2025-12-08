@@ -12,7 +12,7 @@ INPUT_SIZE EQU 5
 
     THREEFOLD_STR   BYTE "The same moves were repeated.",13,10,0
     FIFTY_MOVE_STR  BYTE "No captures or pawn moves in 50 moves.",13,10,0
-    INSUF_MAT_STR   BYTE "There's not enough pieces to checkmate.",13,10,0
+    INSUF_MAT_STR   BYTE "There aren't enough pieces to checkmate.",13,10,0
     NO_MOVES_STR    BYTE " ran out of moves.",13,10,0
     MUTUAL_STR      BYTE "It was a mutual agreement.",13,10,0
 
