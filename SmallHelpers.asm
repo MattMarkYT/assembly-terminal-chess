@@ -41,11 +41,12 @@ MoveDPointerToSquare ENDP
 
 ; Input: esi (start address of chessboard), ah (GAME_STATUS), bl (piece type)
 ; Output: dl (column), dh (row), esi (address of piece)
-MoveDXToPiece PROC uses bx
+MoveDXToPiece PROC uses bx ax
 
     mov dl, 0       ; column = 0
     mov dh, 7       ; row = 7
     and bl, 0Fh     ; isolate piece type
+    and ah, IS_BLACK_TURN
 
     START:
     mov al, [esi]
@@ -59,7 +60,7 @@ MoveDXToPiece PROC uses bx
     IS_PIECE:
     mov al, [esi]
     and al, IS_BLACK_TURN
-    test al, ah
+    xor al, ah
     jne SKIP
 
     jmp END_SEARCH

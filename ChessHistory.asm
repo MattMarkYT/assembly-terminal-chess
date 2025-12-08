@@ -2,6 +2,11 @@ INCLUDE Irvine32.inc
 INCLUDE ChessHistory.inc
 INCLUDE Chessboard.inc
 
+; TODO:
+;	- Fix how Castles are saved
+;	- Create a module for saving and loading ChessHistory
+;	- Create a module that allows for replaying saved games
+
 .data
 
 	ChessMove struct
@@ -182,7 +187,7 @@ CheckFiftyMoveRule PROC uses ax
 
 	mov al, FiftyMoveRule
 	cmp al, 100
-	jge IS_FIFTY_MOVE			; if (FiftyMoveRule >= 100), true
+	jge IS_FIFTY_MOVE			; if (FiftyMoveRule >= 100), true [Just in case counter somehow surpasses 100]
 	jmp IS_NOT_FIFTY_MOVE		; else false
 
 	IS_FIFTY_MOVE:

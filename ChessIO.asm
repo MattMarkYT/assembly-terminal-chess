@@ -10,6 +10,12 @@ INPUT_SIZE EQU 5
     userInput BYTE INPUT_SIZE DUP(0)
     GAME_STATUS BYTE 0
 
+    THREEFOLD_STR   BYTE "The same moves were repeated.",13,10,0
+    FIFTY_MOVE_STR  BYTE "No captures or pawn moves in 50 moves.",13,10,0
+    INSUF_MAT_STR   BYTE "There's not enough pieces to checkmate.",13,10,0
+    NO_MOVES_STR    BYTE " ran out of moves.",13,10,0
+    MUTUAL_STR      BYTE "It was a mutual agreement.",13,10,0
+
 .code 
 
     ;----------;
@@ -113,13 +119,56 @@ INPUT_SIZE EQU 5
     PrintWinner ENDP
 
     ; Prints Stalemate
-    ; Input: Feedback (Stalemate type)
+    ; Input: ah (GAME_STATUS) Feedback (Stalemate type)
     PrintStalemate PROC
-        ;test al, IS_BLACK_TURN
-        ;jz WHITE_NO_MOVES           ; If it's currently white's turn, that means white has no moves
+        call GetFeedback
 
-        mWriteln "NO ONE WINS LOSERSSSSS"
+        mWrite "It's a draw! "
 
+        cmp al, THREEFOLD
+        je THREEFOLD_F
+        cmp al, FIFTY_MOVE
+        je FIFTY_MOVE_F
+        cmp al, INSUF_MAT
+        je INSUF_MAT_F
+        cmp al, NO_MOVES
+        je NO_MOVES_F
+        cmp al, MUTUAL
+        je MUTUAL_F
+
+        mWriteln "Unknown Stalemate value error. This is a bug."
+        jmp SKIP
+
+        THREEFOLD_F:
+            mov edx, OFFSET THREEFOLD_STR
+            jmp PRINT_IT
+        FIFTY_MOVE_F:
+            mov edx, OFFSET FIFTY_MOVE_STR
+            jmp PRINT_IT
+        INSUF_MAT_F:
+            mov edx, OFFSET INSUF_MAT_STR
+            jmp PRINT_IT
+        NO_MOVES_F:
+            test ah, IS_BLACK_TURN
+            jz WHITE_NO_MOVES               ; If it's currently white's turn, they ran out of moves
+
+                mWrite "Black"
+                jmp BLACK_NO_MOVES
+
+            WHITE_NO_MOVES:
+                mWrite "White"
+                
+            BLACK_NO_MOVES:
+            mov edx, OFFSET NO_MOVES_STR
+            jmp PRINT_IT
+        MUTUAL_F:
+            mov edx, OFFSET MUTUAL_STR
+            jmp PRINT_IT
+
+        PRINT_IT:
+        call WriteString
+
+        SKIP:
         ret
     PrintStalemate ENDP
 
@@ -150,5 +199,18 @@ INPUT_SIZE EQU 5
         mov GAME_STATUS, al
         ret
     SetGameStatus ENDP
+
+    OrGameStatus PROC
+        or al, GAME_STATUS
+        mov GAME_STATUS, al
+        ret
+    OrGameStatus ENDP
+
+    SwitchTurn PROC
+        mov al, GAME_STATUS
+        xor al, IS_BLACK_TURN
+        mov GAME_STATUS, al
+        ret
+    SwitchTurn ENDP
 
 END

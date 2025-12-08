@@ -16,6 +16,9 @@ include ChessFeedback.inc
     SAME_SQUARE_STR         BYTE "Starting square and ending square can't be the same!",13,10,0
     KING_CANT_CASTLE_STR    BYTE "The king's path is attacked!",13,10,0
     CASTLE_PATH_BLOCKED_STR BYTE "There's a piece blocking the castle!",13,10,0
+    
+    GOING_TO_OFFER_DRAW_STR BYTE "Will offer draw to other player. Invalid move to cancel it.",13,10,0
+    OFFERED_DRAW_STR        BYTE "Other player offered a draw. Type 'draw' to accept.",13,10,0
 
 .code
 
@@ -45,6 +48,14 @@ PrintFeedback PROC
     je SKIP_PRINT               ; skip to end if there is no feedback
 
     ; Check if FEEDBACK corresponds to a feedback code
+    ; Info codes
+    cmp al, GOING_TO_OFFER_DRAW
+    je GOING_TO_OFFER_DRAW_F
+
+    cmp al, OFFERED_DRAW
+    je OFFERED_DRAW_F
+
+    ; Error codes
     cmp al, INVALID_MOVE
     je INVALID_MOVE_F
 
@@ -130,6 +141,18 @@ PrintFeedback PROC
 
     CASTLE_PATH_BLOCKED_F:
         mov edx, OFFSET CASTLE_PATH_BLOCKED_STR
+        jmp END_OF_FEEDBACK
+
+    GOING_TO_OFFER_DRAW_F:
+        mov eax, lightBlue + (black*16)
+        call SetTextColor
+        mov edx, OFFSET GOING_TO_OFFER_DRAW_STR
+        jmp END_OF_FEEDBACK
+
+    OFFERED_DRAW_F:
+        mov eax, lightBlue + (black*16)
+        call SetTextColor
+        mov edx, OFFSET OFFERED_DRAW_STR
         
     END_OF_FEEDBACK:
     call WriteString                ; Print out feedback in edx

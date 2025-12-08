@@ -10,10 +10,12 @@ include ChessHistory.inc
 include Chessboard.inc
 include ChessIO.inc
 
+
 .data
 
-    resign_str BYTE "resi",0
-    exit_str BYTE "exit",0
+    draw_str    BYTE "draw",0
+    resign_str  BYTE "resi",0
+    exit_str    BYTE "exit",0
     chess_title BYTE "Terminal Chess",0
 
 .code
@@ -61,8 +63,37 @@ chess PROC
 
     jmp StartTurn
 
+    MutualDraw:
+        call GetGameStatusAL
+        test al, DO_OFFER_DRAW
+        jnz ACCEPT_DRAW
+
+        mSetFeedback GOING_TO_OFFER_DRAW
+        mov al, DO_OFFER_DRAW
+        call OrGameStatus
+        pop edi                 ; address
+        pop ax                  ; then value
+        mov [edi], al
+        jmp StartTurn
+
+        ACCEPT_DRAW:
+            add esp, 6
+            mSetFeedback MUTUAL
+            mov al, GAMEOVER
+            or al, STALEMATE
+            call OrGameStatus
+            jmp GAME_IS_OVER
+
     StartTurnError:
     ; If invalid move, we want to load last moved piece
+        ; Cancel draw offering
+        mov ah, DO_OFFER_DRAW
+        not ah
+        call GetGameStatusAL
+        and al, ah
+        call SetGameStatus
+
+        ; Load last moved piece
         pop edi                 ; address
         pop ax                  ; then value
         mov [edi], al
@@ -97,6 +128,8 @@ chess PROC
         mGotoxy 17,20           ; Move cursor to label "Enter your move: "
         call GetChessInput      ; Ask the player for input
 
+        Invoke CompareInputString, OFFSET draw_str
+        je MutualDraw
         Invoke CompareInputString, OFFSET exit_str
         je EXIT_L
         Invoke CompareInputString, OFFSET resign_str
@@ -110,16 +143,16 @@ chess PROC
     InputValidation:
         ; Pre-move Validation
         call PreMoveValidation      ; Lots of small checks for pre move validation
-        call GetFeedback
         push ax
+        call GetFeedback
         cmp al, 0
         pop ax
         jne StartTurnError          ; If FEEDBACK != 0, restart turn
 
         ; In-move Validation
         call InMoveValidation       ; Check if pathing is valid
-        call GetFeedback
         push ax
+        call GetFeedback
         cmp al, 0
         pop ax
         jne StartTurnError          ; If FEEDBACK != 0, restart turn
@@ -129,16 +162,17 @@ chess PROC
 
         ; Post-move Validation
         call PostMoveValidation     ; On a copy, do the move and test if king is in check
-        call GetFeedback            ; move FEEDBACK Byte into al
         push ax
+        call GetFeedback            ; move FEEDBACK Byte into al
         cmp al, 0
         pop ax
         jne StartTurnError          ; If FEEDBACK != 0, restart turn
 
+    ; Input is valid
     mov al, [edi]
     or al, HAS_MOVED
     mov [edi], al
-    ; Input is valid
+
     call PawnPromotion              ; Check if Pawn Promotion is in play
 
     ; Save History
@@ -147,11 +181,8 @@ chess PROC
     call IncrementChessHistory
 
     ; Switch turn
-    call GetGameStatusAL
-    xor al, IS_BLACK_TURN
-    call SetGameStatus
+    call SwitchTurn
 
-    ; Increment 50 move rule
     add esp, 6                  ; We clear last moved piece from stack since current move is valid
 
     mov al, [edi]
@@ -168,16 +199,21 @@ chess PROC
     cmp al, 0
     jne GAME_IS_OVER
 
+    ; If player is offering draw, set draw offer feedback
+    call GetGameStatusAL
+    test al, DO_OFFER_DRAW
+    jz NO_OFFER
+    mSetFeedback OFFERED_DRAW
+    NO_OFFER:
+
     jmp StartTurn               ; Loop back
     
-
     IS_RESIGN:
     ; Gameover
         add esp, 6              ; Clear last moved piece from stack
-        call GetGameStatusAL
-        or al, GAMEOVER
+        mov al, GAMEOVER
         or al, CHECKMATE
-        call SetGameStatus
+        call OrGameStatus
     GAME_IS_OVER:
     call Clrscr                 ; Clear Screen
     call PrintChessboard        ; Print Chessboard
@@ -193,7 +229,6 @@ chess PROC
     jmp UNKNOWN_ERROR
 
     IS_CHECKMATE:
-        call GetGameStatusAL
         call PrintWinner
     ret
 
@@ -252,10 +287,9 @@ CheckmateCondition PROC uses edi ax
     jmp SKIP
 
     IS_CHECKMATE:
-        call GetGameStatusAL
-        or al, GAMEOVER
+        mov al, GAMEOVER
         or al, CHECKMATE
-        call SetGameStatus
+        call OrGameStatus
     SKIP:
         mSetFeedback 0
     ret
@@ -264,60 +298,35 @@ CheckmateCondition ENDP
 ; Checks if game is in Stalemate
 ; Output: Feedback (0 if not stalemate, else is stalemate)
 StalemateCondition PROC uses edi
-    ; Set coords and pointer to start of array
-    mov dl, 0
-    mov dh, 7
-    call GetChessboardEsi
-
-    ; Prepare ah with whose turn it is
-    call GetGameStatusAH         ; Get Game Status
-    and ah, IS_BLACK_TURN       ; Isolate game status's is_black_turn bit
-
+    mSetFeedback THREEFOLD
     ; 1) Check Chess History for Threefold Repetition
     call CheckThreefoldRepetition
     jz IS_STALEMATE                 ; If zero flag set, is stalemate
 
+    mSetFeedback FIFTY_MOVE
     ; 2) Check 50 move rule
     call CheckFiftyMoveRule
     jz IS_STALEMATE                 ; If zero flag set, is stalemate
 
-    ; 3) Search through array, simulate all moves for pieces current player owns
-    SEARCH_FOR_P:
-        mov al, [esi]               ; Get square info
-        cmp al, 0
-        je SKIP_PIECE               ; If square == 0 (empty), skip this piece
-        and al, IS_BLACK            ; Isolate piece's is_black bit
-        xor al, ah                  ; Check if player owns piece
-        jnz SKIP_PIECE              ; If different color, skip this piece
+    mSetFeedback INSUF_MAT
+    ; 3) insufficient material
+    call CheckInsufficientMaterial
+    jz IS_STALEMATE                 ; If zero flag set, is stalemate
 
-        CHECK_MOVES:
-        call CanPieceMove
-        call GetFeedback
-        cmp al, 0
-        je CHECK_INSUF_MATERIAL     ; If valid move, check more conditions
-
-        SKIP_PIECE:
-        inc esi
-        inc dl                      ; Look at next column
-        cmp dl, 8
-        jl SEARCH_FOR_P             ; If column < 8, go back
-        mov dl, 0                   ; reset column to 0
-        dec dh                      ; Look at next row
-        jns SEARCH_FOR_P            ; If row >= 0, go back
-
-    jmp IS_STALEMATE            ; If found no valid moves, is stalemate
-
-    CHECK_INSUF_MATERIAL:
-    ; 4) insufficient material (UNIMPLEMENTED)
-
+    mSetFeedback NO_MOVES
+    ; 4) Search through array, simulate all moves for pieces current player owns
+    call HasValidMoves
+    jnz IS_STALEMATE
+    
+    mSetFeedback 0
+    ; Isn't a stalemate
     jmp SKIP
 
     IS_STALEMATE:
         mSetFeedback 1
-        call GetGameStatusAL
-        or al, GAMEOVER
+        mov al, GAMEOVER
         or al, STALEMATE
-        call SetGameStatus
+        call OrGameStatus
 
     SKIP:
     ret

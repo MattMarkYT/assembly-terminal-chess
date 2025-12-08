@@ -48,6 +48,14 @@ UndoCopyChessboard PROTO
 
 ; 4) Checkers ;
 
+CheckInsufficientMaterial PROTO
+    -- Checks if players have insufficient material stalemate
+    -- Output: Zero flag (1 if stalemate, 0 if not stalemate)
+
+HasValidMoves PROTO
+    -- Checks if current player has any moves left
+    -- Output: Zero flag (1 if true, 0 if false)
+
 CanPieceMove PROTO
     -- Confirms whether given piece has a valid move
     -- Input: esi (moving piece), dx (piece coordinates)
@@ -110,6 +118,8 @@ CopyChessboard PROTO
 UndoCopyChessboard PROTO
 
 ; 4) Checkers
+CheckInsufficientMaterial PROTO
+HasValidMoves PROTO
 CanPieceMove PROTO
 CanKingMove PROTO
 SimulateMoves PROTO

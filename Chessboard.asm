@@ -58,9 +58,9 @@ InitChessboard PROC
 
     ; WHITE
     mov [CHESSBOARD+56], ROOK
-    ;mov [CHESSBOARD+57], KNIGHT
-    ;mov [CHESSBOARD+58], BISHOP
-    ;mov [CHESSBOARD+59], QUEEN
+    mov [CHESSBOARD+57], KNIGHT
+    mov [CHESSBOARD+58], BISHOP
+    mov [CHESSBOARD+59], QUEEN
     mov [CHESSBOARD+60], KING
     mov [CHESSBOARD+61], BISHOP
     mov [CHESSBOARD+62], KNIGHT
@@ -724,6 +724,174 @@ UndoCopyChessboard ENDP
 ; 4) Checkers ;
 ;-------------;
 
+HAS_A_KNIGHT            EQU 10000000b
+HAS_A_BISHOP            EQU 01000000b
+HAS_A_BISHOP_WHITE      EQU 00100000b
+HAS_A_BISHOP_BLACK      EQU 00010000b
+
+; Checks if players have insufficient material stalemate
+; Output: Zero flag (1 if stalemate, 0 if not stalemate)
+CheckInsufficientMaterial PROC uses ax bx cx dx esi
+
+    ; bl = # of white pieces, bh = flags of which pieces white has
+    ; dl = # of black pieces, dh = flags of which pieces black has
+
+    call GetChessboardEsi   ; Set esi to beginning of board
+    mov cl, 64              ; 64 squares on the board
+    
+    ; *** COUNT THE BOARD *** ;
+    START_CHECK:
+        mov al, [esi]
+        cmp al, 0               ; If square is empty, skip it
+        je SKIP_PIECE
+
+        test al, IS_BLACK
+        jnz PIECE_IS_BLACK      ; If IS_BLACK bit set, piece is black
+
+        ; *** PIECE IS WHITE *** ;
+        inc bl
+        cmp bl, 2
+        jg SKIP     ; If # of pieces > 2, not stalemate
+
+        and al, 0Fh             ; Isolate piece type
+        cmp al, BISHOP
+        jne NOT_WHITE_BISHOP    ; If not a bishop, check other types
+
+            or bh, HAS_A_BISHOP
+            test cl, 1
+            jnz IS_ODD          ; If first bit is set, counter is odd
+
+            or bh, HAS_A_BISHOP_WHITE   ; Bishop is on a white square
+            jmp SKIP_PIECE
+
+            IS_ODD:
+            or bh, HAS_A_BISHOP_BLACK   ; Bishop is on a black square
+            jmp SKIP_PIECE
+
+        NOT_WHITE_BISHOP:
+        cmp al, KNIGHT
+        jne SKIP_PIECE          ; If not a knight, check next piece
+
+        or bh, HAS_A_KNIGHT
+        jmp SKIP_PIECE
+
+        PIECE_IS_BLACK:
+        ; *** PIECE IS BLACK *** ;
+        inc dl
+        cmp dl, 2
+        jg SKIP     ; If # of pieces > 2, not stalemate
+
+        and al, 0Fh             ; Isolate piece type
+        cmp al, BISHOP
+        jne NOT_WHITE_BISHOP2   ; If not a bishop, check other types
+
+            or dh, HAS_A_BISHOP
+            test cl, 1
+            jnz IS_ODD2         ; If counter is odd, black square
+
+            or dh, HAS_A_BISHOP_WHITE   ; Bishop is on a white square
+            jmp SKIP_PIECE
+
+            IS_ODD2:
+            or dh, HAS_A_BISHOP_BLACK   ; Bishop is on a black square
+            jmp SKIP_PIECE
+
+        NOT_WHITE_BISHOP2:
+        cmp al, KNIGHT
+        jne SKIP_PIECE          ; If not a knight, check next piece
+
+        or dh, HAS_A_KNIGHT
+        jmp SKIP_PIECE
+
+        SKIP_PIECE:
+        inc esi
+        dec cl
+    jnz START_CHECK
+
+    ; *** MATERIAL CHECK *** ;
+    ; We're going to use the # of pieces and if they're bishops and knights to determine if stalemate
+
+    ; If either one has 1 piece, go to TWO_VS_ONE
+    cmp bl, 1
+    je TWO_VS_ONE
+    cmp dl, 1
+    je TWO_VS_ONE
+
+    TWO_VS_TWO:
+    ; If both players have same color bishops, is stalemate
+    xor bh, dh
+    jz IS_MAT_STALEMATE
+
+    jmp SKIP    ; Else not stalemate
+
+    TWO_VS_ONE:
+    ; If both players only have kings (1 vs 1), is stalemate
+        cmp bl, dl
+        je IS_MAT_STALEMATE
+
+    ; If the 2 piece player has a knight, is stalemate
+        test bh, HAS_A_KNIGHT
+        jnz IS_MAT_STALEMATE
+        test dh, HAS_A_KNIGHT
+        jnz IS_MAT_STALEMATE
+
+    ; If the 2 piece player has a bishop, is stalemate
+        test bh, HAS_A_BISHOP
+        jnz IS_MAT_STALEMATE
+        test dh, HAS_A_BISHOP
+        jnz IS_MAT_STALEMATE
+
+    ; Else is not stalemate
+    jmp SKIP
+
+    IS_MAT_STALEMATE:
+    test al, 0
+    ret
+    SKIP:
+    or al, 1
+    ret
+CheckInsufficientMaterial ENDP
+
+; Checks if current player has any moves left
+; Output: Zero flag (1 if true, 0 if false)
+HasValidMoves PROC
+    ; Set coords and pointer to start of array
+    mov dl, 0
+    mov dh, 7
+    call GetChessboardEsi
+
+    ; Prepare ah with whose turn it is
+    call GetGameStatusAH         ; Get Game Status
+    and ah, IS_BLACK_TURN       ; Isolate game status's is_black_turn bit
+
+    ; Search through array, simulate all moves for pieces current player owns
+    SEARCH_FOR_P:
+        mov al, [esi]               ; Get square info
+        cmp al, 0
+        je SKIP_PIECE               ; If square == 0 (empty), skip this piece
+        and al, IS_BLACK            ; Isolate piece's is_black bit
+        xor al, ah                  ; Check if player owns piece
+        jnz SKIP_PIECE              ; If different color, skip this piece
+
+        CHECK_MOVES:
+        call CanPieceMove
+        call GetFeedback
+        cmp al, 0
+        je SKIP                     ; If valid move, check more conditions
+
+        SKIP_PIECE:
+        inc esi
+        inc dl                      ; Look at next column
+        cmp dl, 8
+        jl SEARCH_FOR_P             ; If column < 8, go back
+        mov dl, 0                   ; reset column to 0
+        dec dh                      ; Look at next row
+        jns SEARCH_FOR_P            ; If row >= 0, go back
+
+    SKIP:
+    ret
+HasValidMoves ENDP
+
 ; Input: esi (moving piece), dx (piece coordinates)
 ; Output: Feedback (0 for valid move, else for invalid)
 CanPieceMove PROC uses edi ax
@@ -816,17 +984,13 @@ SimulateMoves PROC uses esi eax ebx ecx edx
         jnz SKIP_SIM                ; If not in range, skip
 
         call PreMoveValidation
-        mov bl, al
         call GetFeedback
         cmp al, 0
-        mov al, bl
         jne SKIP_SIM
 
         call InMoveValidation
-        mov bl, al
         call GetFeedback
         cmp al, 0
-        mov al, bl
         jne SKIP_SIM                ; If there is feedback (!= 0), invalid move
 
         call PostMoveValidation
@@ -852,15 +1016,18 @@ SimulateMoves PROC uses esi eax ebx ecx edx
 SimulateMoves ENDP
 
 ; Checks if given square is being defended by current player
-; Input: dx (Square coords), edi (Coords of piece that has just moved)
+; Input: dx (Square coords), bx (square to skip)
 ; Output: FEEDBACK (1 if has defender, 0 if not defended)
-CheckForSquareDefender PROC uses edx eax edi
+CheckForSquareDefender PROC uses edx eax bx edi
     ror edx, 16
 
     mov dl, 7
     mov dh, 7
     
     CHECK_FOR_DEFENEDER:
+    cmp dx, bx
+    je NOT_DEFENDER
+
     mSetFeedback 0
     call PreMoveValidation
     call GetFeedback
@@ -890,9 +1057,12 @@ CheckForSquareDefender PROC uses edx eax edi
 CheckForSquareDefender ENDP
 
 ; Assumes path is valid. Checks if attack path has any defending pieces
-; Input: dx starting position, ah y jump direction, al x jump direction, cl number of jumps
+; Input: edx start and end positions, ah y jump direction, al x jump direction, cl number of jumps
 ; Output: FEEDBACK (1 if has defender, 0 if not defended)
 CheckPathForDefenders PROC uses esi ecx edx
+    ror edx, 16
+    mov bx, dx
+    ror edx, 16
     SEARCH_START:
     call CheckForSquareDefender
     push ax
@@ -913,13 +1083,9 @@ CheckPathForDefenders ENDP
 
 CheckPathForAttackers PROC uses ax
 ; Temporarily switch turn to the opposite player (We want to move the opposing player's pieces)
-    call GetGameStatusAL
-    xor al, IS_BLACK_TURN
-    call SetGameStatus
+    call SwitchTurn
     call CheckPathForDefenders
-    call GetGameStatusAL
-    xor al, IS_BLACK_TURN
-    call SetGameStatus
+    call SwitchTurn
     ret
 CheckPathForAttackers ENDP
 
@@ -928,13 +1094,9 @@ CheckPathForAttackers ENDP
 ; Output: FEEDBACK is either 1 (true) or 0 (false)
 CheckForSquareAttacker PROC uses ax
     ; Temporarily switch turn to the opposite player (We want to move the opposing player's pieces)
-    call GetGameStatusAL
-    xor al, IS_BLACK_TURN
-    call SetGameStatus
+    call SwitchTurn
     call CheckForSquareDefender
-    call GetGameStatusAL
-    xor al, IS_BLACK_TURN
-    call SetGameStatus
+    call SwitchTurn
     ret
 CheckForSquareAttacker ENDP
 
@@ -943,9 +1105,7 @@ CheckForSquareAttacker ENDP
 CheckForSquareAttackers PROC uses edx edi
     ror edx, 16
     ; Temporarily switch turn to the opposite player (InMoveValidation needs this because we want to move the opposing player's pieces)
-    call GetGameStatusAL
-    xor al, IS_BLACK_TURN
-    call SetGameStatus
+    call SwitchTurn
 
     mov dl, 7
     mov dh, 7
@@ -985,9 +1145,7 @@ CheckForSquareAttackers PROC uses edx edi
     dec dh
     jns CHECK_FOR_ATTACKER
 
-    call GetGameStatusAL
-    xor al, IS_BLACK_TURN
-    call SetGameStatus
+    call SwitchTurn
     ret
 CheckForSquareAttackers ENDP
 
