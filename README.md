@@ -4,7 +4,7 @@ Chess written in x86 MASM Assembly
 As of October 23, 2025, it is fully playable from start to checkmate
 
 Implemented:
-- Anything that isn't listed in "To Do" is implemented including:
+- Anything that isn't listed in "To Do" is complete including:
   - Castling
   - En Passant
   - Pawn Promotion
@@ -12,7 +12,6 @@ Implemented:
   - A few automatic Stalemate conditions
 
 To Do:
-- Some Stalemate conditions (insufficient material, mutual agreement)
 - Refactoring for readability
 
 Optionally To Do:
