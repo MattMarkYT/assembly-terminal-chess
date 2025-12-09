@@ -43,8 +43,16 @@ main PROC
 
 main ENDP
 
+; Prints a cool
+; Input: 
+CoolMenu PROC
+
+CoolMenu ENDP
+
+;---------------------;
+; *** CHESS STUFF *** ;
+;---------------------;
 chess PROC
-    
     ; Initialize Chessboard
         call initChessboard
     ; Clear Feedback

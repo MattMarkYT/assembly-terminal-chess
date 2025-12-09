@@ -459,7 +459,10 @@ PostMoveValidation PROC uses eax ecx ebx edx
         jne DO_NORMAL_MOVE
 
         call CastleMove
-        jmp SKIP            ; Castle move already checks if king is left in check
+        call GetFeedback
+        cmp al, 0
+        je SKIP            ; Castle move already checks if king is left in check
+        jmp NAHHHH
 
     ; * NORMAL MOVE * ;
     DO_NORMAL_MOVE:
@@ -479,6 +482,7 @@ PostMoveValidation PROC uses eax ecx ebx edx
     cmp al, 0
     je SKIP                     ; If no attacker, continue
     
+    NAHHHH:
     ; UNDO CHANGE
     call UndoCopyChessboard
     mSetFeedback KING_LEFT_IN_CHECK
@@ -541,7 +545,6 @@ CastleMove PROC uses ax bx cx dx esi
     jmp SKIP_UNOVERFLOW
 
     UNOVERFLOW:
-    neg al
     neg cl                  ; abs(x1)
 
     SKIP_UNOVERFLOW:
@@ -583,7 +586,7 @@ CastleMove PROC uses ax bx cx dx esi
     mov [edi], dl
     mov [esi], BYTE PTR 0
 
-
+    
     movsx ebx, al
     sub edi, ebx
     mov dl, [edi]
@@ -1078,9 +1081,6 @@ CheckForSquareDefender ENDP
 ; Input: edx start and end positions, ah y jump direction, al x jump direction, cl number of jumps
 ; Output: FEEDBACK (1 if has defender, 0 if not defended)
 CheckPathForDefenders PROC uses esi ecx edx
-    ror edx, 16
-    mov bx, dx
-    ror edx, 16
     SEARCH_START:
     call CheckForSquareDefender
     push ax
