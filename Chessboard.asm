@@ -517,9 +517,7 @@ EnPassantMove PROC
     ret
 EnPassantMove ENDP
 
-; Input: dx starting position, ah y jump direction, al x jump direction, cl number of jumps
-; Output: FEEDBACK (1 if has defender, 0 if not defended)
-
+; TODO - fix castling in opposite direction
 ; Input: dx (starting position), al (x jump direction) 
 CastleMove PROC uses ax bx cx dx esi
     call GetCoordsDifference
@@ -1052,6 +1050,12 @@ CheckForSquareDefender PROC uses edx eax bx edi
     jne CONTINUE
     mov al, [edi]
     cmp al, 0
+    je NOT_DEFENDER
+    ror edx, 16
+    call CheckForSquareAttacker
+    ror edx, 16
+    call GetFeedback
+    cmp al, 1
     je NOT_DEFENDER
 
     CONTINUE:
